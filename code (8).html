@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>写真付き生物図鑑（登録済みデータ編集・追記対応）</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --accent: #38bdf8;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --danger: #f43f5e;
+      --ok: #22c55e;
+      --edit: #f59e0b;
+    }
+    body {
+      font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 20px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    h1 { font-size: 1.5rem; border-left: 4px solid var(--accent); padding-left: 12px; }
+    h2 { font-size: 1.05rem; margin: 0 0 10px 0; color: var(--accent); }
+    .panel {
+      background: var(--card); padding: 15px; border-radius: 8px;
+      margin-bottom: 16px; border: 1px solid #334155;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    input, select, textarea, button {
+      background: #0f172a; color: var(--text); border: 1px solid #334155;
+      padding: 8px 12px; border-radius: 6px; font-size: 0.9rem;
+    }
+    button { background: #0284c7; border: none; cursor: pointer; font-weight: bold; }
+    button:hover { background: #0369a1; }
+    button.btn-danger { background: #be123c; }
+    button.btn-edit { background: #d97706; }
+    button.btn-edit:hover { background: #b45309; }
+    button.btn-secondary { background: #334155; }
+    .chip-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: #0f172a; border: 1px solid #334155;
+      padding: 4px 10px; border-radius: 999px; font-size: 0.85rem;
+    }
+    .chip button {
+      background: transparent; color: var(--danger); padding: 0 4px; font-size: 1rem; line-height: 1;
+    }
+    .tag-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: #0f172a; border: 1px solid #334155; color: #7dd3fc;
+      font-size: 0.75rem; padding: 2px 7px; border-radius: 4px; margin: 2px 4px 2px 0;
+    }
+    .form-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px;
+    }
+    .preview-box {
+      display: flex; align-items: center; gap: 12px; margin-top: 10px;
+      background: #0f172a; padding: 10px; border-radius: 8px; border: 1px dashed #334155;
+    }
+    .preview-box img {
+      width: 110px; height: 74px; object-fit: cover; border-radius: 6px; background: #020617;
+    }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px;
+    }
+    .card {
+      background: var(--card); border: 1px solid #334155; border-radius: 10px;
+      overflow: hidden; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .card-img-wrap {
+      position: relative; width: 100%; height: 190px; background: #020617; cursor: pointer;
+    }
+    .card-img-wrap img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+    .zoom-hint {
+      position: absolute; bottom: 8px; right: 8px;
+      background: rgba(15, 23, 42, 0.78); color: #e2e8f0;
+      font-size: 0.72rem; padding: 2px 8px; border-radius: 4px;
+    }
+    .card-body { padding: 15px; display: flex; flex-direction: column; flex: 1; }
+    .card-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .badge {
+      display: inline-block; font-size: 0.75rem; padding: 2px 8px;
+      border-radius: 999px; background: #0284c7; color: #fff;
+    }
+    .sci { font-style: italic; color: var(--muted); font-size: 0.85rem; }
+    .stats { margin: 10px 0; font-size: 0.88rem; line-height: 1.6; }
+    .danger { color: var(--danger); font-weight: bold; }
+    .bar-bg { background: #0f172a; height: 6px; border-radius: 3px; overflow: hidden; margin-top: 4px; }
+    .bar-fill { background: var(--accent); height: 100%; }
+    .status { font-size: 0.86rem; margin-top: 8px; color: var(--ok); }
+
+    /* モーダル共通 */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.85);
+      display: none; align-items: center; justify-content: center; padding: 20px; z-index: 1000;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--card); border: 1px solid #475569; border-radius: 12px;
+      max-width: 740px; width: 100%; max-height: 92vh; overflow-y: auto;
+    }
+    .modal-content { padding: 18px; }
+    .field-label { font-size: 0.8rem; color: var(--muted); display: block; margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>写真付き生物図鑑（新規登録 & 既存データ追記・編集対応）</h1>
+
+  <!-- 1. 種類の追加・削除 & JSON入出力 -->
+  <div class="panel">
+    <h2>1. 生物の種類（分類）管理・データ保存</h2>
+    <div class="row">
+      <input type="text" id="newCategoryInput" placeholder="新しい種類名 (例: 深海生物, 爬虫類)" />
+      <button id="addCategoryBtn" type="button">種類を追加</button>
+      <button id="exportJsonBtn" class="btn-secondary" type="button">JSON保存</button>
+      <label style="font-size:0.85rem; color:var(--muted);">
+        JSON読込: <input type="file" id="importJsonInput" accept=".json,application/json" style="padding:4px;" />
+      </label>
+    </div>
+    <div class="chip-list" id="categoryChips"></div>
+    <div class="status" id="globalStatus"></div>
+  </div>
+
+  <!-- 2. 新規生物の登録 -->
+  <div class="panel">
+    <h2>2. 新規生物の登録</h2>
+    <div class="form-grid">
+      <input type="text" id="addId" placeholder="ID (例: FISH-04)" />
+      <input type="text" id="addName" placeholder="和名 (例: クエ)" />
+      <input type="text" id="addSci" placeholder="学名 (例: Epinephelus bruneus)" />
+      <select id="addCategorySelect"></select>
+      <input type="text" id="addHabitat" placeholder="生息地 (例: 岩礁域)" />
+      <input type="number" id="addLength" placeholder="全長 cm (例: 100)" step="0.1" min="0.1" />
+      <select id="addDanger">
+        <option value="1">危険度 ★☆☆☆☆ (1)</option>
+        <option value="2">危険度 ★★☆☆☆ (2)</option>
+        <option value="3">危険度 ★★★☆☆ (3)</option>
+        <option value="4">危険度 ★★★★☆ (4)</option>
+        <option value="5">危険度 ★★★★★ (5)</option>
+      </select>
+      <input type="text" id="addTags" placeholder="タグ (カンマ区切り: 大型, 根魚)" />
+      <input type="text" id="addDesc" placeholder="特徴・解説" />
+    </div>
+
+    <div class="row" style="margin-top: 10px;">
+      <input type="text" id="addImageUrl" style="flex:1; min-width:240px;" placeholder="写真URLを入力 (https://...)" />
+      <label style="font-size:0.85rem; color:var(--muted);">
+        または画像ファイル選択:
+        <input type="file" id="addImageFile" accept="image/*" style="padding:4px;" />
+      </label>
+    </div>
+
+    <div class="preview-box">
+      <img id="formImgPreview" alt="プレビュー" />
+      <div style="font-size:0.84rem; color:var(--muted);">新規登録プレビュー</div>
+      <button id="addCreatureBtn" type="button" style="margin-left:auto;">新規生物を追加</button>
+    </div>
+  </div>
+
+  <!-- 3. 検索・絞り込み -->
+  <div class="panel row">
+    <input type="text" id="searchInput" style="flex:1;" placeholder="生物名・学名・生息地・タグ・解説で検索..." />
+    <select id="categoryFilter"></select>
+    <select id="sortSelect">
+      <option value="default">登録順</option>
+      <option value="lengthDesc">体長が大きい順</option>
+      <option value="dangerDesc">危険度が高い順</option>
+    </select>
+  </div>
+
+  <div id="countInfo" style="margin-bottom: 10px; color: var(--muted); font-size: 0.9rem;"></div>
+  <div class="grid" id="cardGrid"></div>
+</div>
+
+<!-- 既存データ編集・追記モーダル -->
+<div class="modal-backdrop" id="editModal">
+  <div class="modal">
+    <div class="modal-content">
+      <div class="row" style="justify-content: space-between; margin-bottom: 12px;">
+        <h2 id="editModalHeading" style="margin:0; font-size:1.2rem;">既存データの編集・追記</h2>
+        <button type="button" class="btn-secondary" id="closeEditModalBtn">キャンセル</button>
+      </div>
+
+      <input type="hidden" id="editTargetId" />
+
+      <div class="form-grid">
+        <div>
+          <label class="field-label">和名</label>
+          <input type="text" id="editName" style="width:100%; box-sizing:border-box;" />
+        </div>
+        <div>
+          <label class="field-label">学名</label>
+          <input type="text" id="editSci" style="width:100%; box-sizing:border-box;" />
+        </div>
+        <div>
+          <label class="field-label">種類（分類）</label>
+          <select id="editCategory" style="width:100%; box-sizing:border-box;"></select>
+        </div>
+        <div>
+          <label class="field-label">生息地</label>
+          <input type="text" id="editHabitat" style="width:100%; box-sizing:border-box;" />
+        </div>
+        <div>
+          <label class="field-label">全長 (cm)</label>
+          <input type="number" id="editLength" step="0.1" min="0.1" style="width:100%; box-sizing:border-box;" />
+        </div>
+        <div>
+          <label class="field-label">危険度 (1〜5)</label>
+          <select id="editDanger" style="width:100%; box-sizing:border-box;">
+            <option value="1">★☆☆☆☆ (1)</option>
+            <option value="2">★★☆☆☆ (2)</option>
+            <option value="3">★★★☆☆ (3)</option>
+            <option value="4">★★★★☆ (4)</option>
+            <option value="5">★★★★★ (5)</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-top: 12px;">
+        <label class="field-label">現在の解説（直接編集）</label>
+        <textarea id="editDesc" rows="2" style="width:100%; box-sizing:border-box;"></textarea>
+      </div>
+
+      <div style="margin-top: 10px;">
+        <label class="field-label" style="color:var(--accent);">＋ 解説に新しく追記するメモ（保存時に末尾へ自動結合）</label>
+        <input type="text" id="editAppendDesc" placeholder="例: 2026年12月 沿岸域で個体確認。" style="width:100%; box-sizing:border-box;" />
+      </div>
+
+      <div style="margin-top: 12px;">
+        <label class="field-label">タグの追加・削除</label>
+        <div id="editTagList" style="margin-bottom: 6px;"></div>
+        <div class="row">
+          <input type="text" id="editNewTagInput" placeholder="新しいタグ名 (例: 夜行性)" />
+          <button type="button" id="editAddTagBtn" class="btn-secondary">タグを追加</button>
+        </div>
+      </div>
+
+      <div style="margin-top: 12px;">
+        <label class="field-label">写真の追加・差し替え（URL入力 または 画像ファイル選択）</label>
+        <div class="row">
+          <input type="text" id="editImageUrl" style="flex:1;" placeholder="新しい写真URL (https://...)" />
+          <input type="file" id="editImageFile" accept="image/*" style="padding:4px;" />
+          <button type="button" id="editClearImgBtn" class="btn-danger" style="padding:6px 10px;">写真を外す</button>
+        </div>
+        <div class="preview-box">
+          <img id="editImgPreview" alt="編集プレビュー" />
+          <div style="font-size:0.84rem; color:var(--muted);">現在の写真プレビュー</div>
+          <button type="button" id="saveEditBtn" style="margin-left:auto;">変更と追記を保存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 写真拡大モーダル -->
+<div class="modal-backdrop" id="photoModal">
+  <div class="modal">
+    <img id="modalImg" src="" alt="" style="width:100%; max-height:440px; object-fit:contain; background:#020617; display:block;" />
+    <div class="modal-content">
+      <div class="row" style="justify-content: space-between;">
+        <div>
+          <span class="badge" id="modalCategory"></span>
+          <h2 id="modalTitle" style="margin:6px 0 2px; font-size:1.3rem;"></h2>
+          <div class="sci" id="modalSci"></div>
+        </div>
+        <button type="button" class="btn-secondary" id="closePhotoModalBtn">閉じる</button>
+      </div>
+      <p id="modalMeta" style="margin:10px 0; font-size:0.92rem; color:#e2e8f0;"></p>
+      <p id="modalDesc" style="margin:0; font-size:0.92rem; color:#cbd5e1;"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+  const FALLBACK_SVG = "data:image/svg+xml;utf8," + encodeURIComponent(`
+    <svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+      <rect width="640" height="400" fill="#020617"/>
+      <text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle"
+            fill="#64748b" font-family="sans-serif" font-size="22">NO PHOTO</text>
+    </svg>
+  `);
+
+  let categories = ["魚類", "猛禽類", "古代生物", "哺乳類", "節足動物"];
+
+  let creatures = [
+    {
+      id: "FISH-01", name: "マゴチ", sci: "Platycephalus sp.", category: "魚類",
+      habitat: "沿岸の砂泥底", length: 60, danger: 2,
+      tags: ["底生魚", "待ち伏せ"],
+      image: "https://upload.wikimedia.org/wikipedia/commons/thumb/4/45/Platycephalus_indicus_01.jpg/640px-Platycephalus_indicus_01.jpg",
+      desc: "扁平な体形で砂底に潜み、近づく小魚や甲殻類を瞬時に捕食する待ち伏せ型。"
+    },
+    {
+      id: "BIRD-01", name: "ハヤブサ", sci: "Falco peregrinus", category: "猛禽類",
+      habitat: "断崖・都市高層部", length: 45, danger: 3,
+      tags: ["急降下", "高速"],
+      image: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9a/Falco_peregrinus_good_-_Christopher_Watson.jpg/640px-Falco_peregrinus_good_-_Christopher_Watson.jpg",
+      desc: "急降下時の最高速度は時速300kmを超え、空中で獲物を捕捉する。"
+    },
+    {
+      id: "ANC-01", name: "ティラノサウルス", sci: "Tyrannosaurus rex", category: "古代生物",
+      habitat: "白亜紀後期の北米大陸", length: 1200, danger: 5,
+      tags: ["獣脚類", "恐竜"],
+      image: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/94/Tyrannosaurus_Rex_Holotype.jpg/640px-Tyrannosaurus_Rex_Holotype.jpg",
+      desc: "強靭な顎と歯を持つ白亜紀後期の大型肉食恐竜。"
+    }
+  ];
+
+  let stagedNewImage = "";
+  let stagedEditImage = "";
+  let editingTags = [];
+
+  const categoryChips = document.getElementById("categoryChips");
+  const addCategorySelect = document.getElementById("addCategorySelect");
+  const editCategorySelect = document.getElementById("editCategory");
+  const categoryFilter = document.getElementById("categoryFilter");
+  const globalStatus = document.getElementById("globalStatus");
+  const cardGrid = document.getElementById("cardGrid");
+  const countInfo = document.getElementById("countInfo");
+
+  const formImgPreview = document.getElementById("formImgPreview");
+  formImgPreview.src = FALLBACK_SVG;
+
+  function notify(msg, isError = false) {
+    globalStatus.style.color = isError ? "var(--danger)" : "var(--ok)";
+    globalStatus.textContent = msg;
+  }
+
+  function resizeImageFile(file, maxWidth = 800) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxWidth / img.width);
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.85));
+        };
+        img.onerror = reject;
+        img.src = String(reader.result);
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // 新規登録用の画像入力ハンドラ
+  document.getElementById("addImageUrl").addEventListener("input", (e) => {
+    stagedNewImage = e.target.value.trim();
+    formImgPreview.src = stagedNewImage || FALLBACK_SVG;
+  });
+  formImgPreview.addEventListener("error", () => { formImgPreview.src = FALLBACK_SVG; });
+
+  document.getElementById("addImageFile").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    stagedNewImage = await resizeImageFile(file);
+    document.getElementById("addImageUrl").value = "";
+    formImgPreview.src = stagedNewImage;
+  });
+
+  function syncCategoryUI() {
+    categoryChips.innerHTML = categories.map(cat => {
+      const count = creatures.filter(c => c.category === cat).length;
+      const deletable = cat !== "未分類";
+      return `
+        <span class="chip">
+          <span>${cat} (${count})</span>
+          ${deletable ? `<button type="button" onclick="removeCategory('${cat}')">×</button>` : ""}
+        </span>
+      `;
+    }).join("");
+
+    const optionsHTML = categories.map(cat => `<option value="${cat}">${cat}</option>`).join("");
+    const prevAdd = addCategorySelect.value;
+    addCategorySelect.innerHTML = optionsHTML;
+    if (categories.includes(prevAdd)) addCategorySelect.value = prevAdd;
+
+    editCategorySelect.innerHTML = optionsHTML;
+
+    const prevFilter = categoryFilter.value || "ALL";
+    categoryFilter.innerHTML = `<option value="ALL">すべての種類</option>` + optionsHTML;
+    categoryFilter.value = (prevFilter === "ALL" || categories.includes(prevFilter)) ? prevFilter : "ALL";
+  }
+
+  function addCategory() {
+    const input = document.getElementById("newCategoryInput");
+    const name = input.value.trim();
+    if (!name) return notify("種類名を入力してください。", true);
+    if (categories.includes(name)) return notify(`種類「${name}」は既に存在します。`, true);
+    categories.push(name);
+    input.value = "";
+    syncCategoryUI();
+    notify(`種類「${name}」を追加しました。`);
+  }
+
+  window.removeCategory = function(catName) {
+    const affected = creatures.filter(c => c.category === catName);
+    if (affected.length > 0) {
+      if (!confirm(`種類「${catName}」には ${affected.length}件の生物が属しています。「未分類」へ移動して削除しますか？`)) return;
+      if (!categories.includes("未分類")) categories.push("未分類");
+      affected.forEach(c => { c.category = "未分類"; });
+    }
+    categories = categories.filter(c => c !== catName);
+    syncCategoryUI();
+    render();
+    notify(`種類「${catName}」を削除しました。`);
+  };
+
+  function addCreature() {
+    const id = document.getElementById("addId").value.trim();
+    const name = document.getElementById("addName").value.trim();
+    const sci = document.getElementById("addSci").value.trim();
+    const category = addCategorySelect.value;
+    const habitat = document.getElementById("addHabitat").value.trim() || "不明";
+    const length = parseFloat(document.getElementById("addLength").value);
+    const danger = parseInt(document.getElementById("addDanger").value, 10);
+    const tagsRaw = document.getElementById("addTags").value.trim();
+    const desc = document.getElementById("addDesc").value.trim();
+    const image = stagedNewImage || document.getElementById("addImageUrl").value.trim();
+
+    if (!id || !name) return notify("IDと和名は必須項目です。", true);
+    if (creatures.some(c => c.id === id)) return notify(`ID「${id}」は既に使用されています。`, true);
+    if (isNaN(length) || length <= 0) return notify("全長は0より大きい数値で入力してください。", true);
+
+    const tags = tagsRaw ? tagsRaw.split(/[,、]/).map(t => t.trim()).filter(Boolean) : [];
+    creatures.push({ id, name, sci, category, habitat, length, danger, tags, image, desc });
+
+    ["addId", "addName", "addSci", "addHabitat", "addLength", "addTags", "addDesc", "addImageUrl"].forEach(elId => {
+      document.getElementById(elId).value = "";
+    });
+    document.getElementById("addImageFile").value = "";
+    stagedNewImage = "";
+    formImgPreview.src = FALLBACK_SVG;
+
+    syncCategoryUI();
+    render();
+    notify(`[${id}] ${name} を新規登録しました。`);
+  }
+
+  window.removeCreature = function(id) {
+    const target = creatures.find(c => c.id === id);
+    if (!target) return;
+    creatures = creatures.filter(c => c.id !== id);
+    syncCategoryUI();
+    render();
+    notify(`[${id}] ${target.name} を削除しました。`);
+  };
+
+  // --- 既存データの編集・追記モーダル制御 ---
+  function renderEditTags() {
+    const container = document.getElementById("editTagList");
+    container.innerHTML = editingTags.map((tag, i) => `
+      <span class="tag-badge">
+        #${tag}
+        <button type="button" style="background:none;border:none;color:var(--danger);padding:0 2px;cursor:pointer;" onclick="removeEditTag(${i})">×</button>
+      </span>
+    `).join("");
+  }
+
+  window.removeEditTag = function(index) {
+    editingTags.splice(index, 1);
+    renderEditTags();
+  };
+
+  window.openEditModal = function(id) {
+    const c = creatures.find(item => item.id === id);
+    if (!c) return;
+
+    document.getElementById("editTargetId").value = c.id;
+    document.getElementById("editModalHeading").textContent = `[${c.id}] ${c.name} の編集・追記`;
+    document.getElementById("editName").value = c.name;
+    document.getElementById("editSci").value = c.sci;
+    editCategorySelect.value = c.category;
+    document.getElementById("editHabitat").value = c.habitat;
+    document.getElementById("editLength").value = c.length;
+    document.getElementById("editDanger").value = String(c.danger);
+    document.getElementById("editDesc").value = c.desc;
+    document.getElementById("editAppendDesc").value = "";
+    document.getElementById("editNewTagInput").value = "";
+
+    editingTags = [...(c.tags || [])];
+    renderEditTags();
+
+    stagedEditImage = c.image || "";
+    const urlInput = document.getElementById("editImageUrl");
+    urlInput.value = stagedEditImage.startsWith("data:image/") ? "" : stagedEditImage;
+    document.getElementById("editImageFile").value = "";
+
+    const preview = document.getElementById("editImgPreview");
+    preview.src = stagedEditImage || FALLBACK_SVG;
+    preview.onerror = () => { preview.src = FALLBACK_SVG; };
+
+    document.getElementById("editModal").classList.add("open");
+  };
+
+  document.getElementById("editAddTagBtn").addEventListener("click", () => {
+    const input = document.getElementById("editNewTagInput");
+    const tag = input.value.trim();
+    if (!tag) return;
+    if (!editingTags.includes(tag)) {
+      editingTags.push(tag);
+      renderEditTags();
+    }
+    input.value = "";
+  });
+
+  document.getElementById("editImageUrl").addEventListener("input", (e) => {
+    stagedEditImage = e.target.value.trim();
+    document.getElementById("editImgPreview").src = stagedEditImage || FALLBACK_SVG;
+  });
+
+  document.getElementById("editImageFile").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    stagedEditImage = await resizeImageFile(file);
+    document.getElementById("editImageUrl").value = "";
+    document.getElementById("editImgPreview").src = stagedEditImage;
+  });
+
+  document.getElementById("editClearImgBtn").addEventListener("click", () => {
+    stagedEditImage = "";
+    document.getElementById("editImageUrl").value = "";
+    document.getElementById("editImageFile").value = "";
+    document.getElementById("editImgPreview").src = FALLBACK_SVG;
+  });
+
+  document.getElementById("saveEditBtn").addEventListener("click", () => {
+    const id = document.getElementById("editTargetId").value;
+    const idx = creatures.findIndex(c => c.id === id);
+    if (idx === -1) return;
+
+    const name = document.getElementById("editName").value.trim();
+    const length = parseFloat(document.getElementById("editLength").value);
+    if (!name || isNaN(length) || length <= 0) {
+      alert("和名と正の全長は必須です。");
+      return;
+    }
+
+    const baseDesc = document.getElementById("editDesc").value.trim();
+    const appendText = document.getElementById("editAppendDesc").value.trim();
+    const mergedDesc = appendText ? `${baseDesc}${baseDesc ? "\n" : ""}【追記】${appendText}` : baseDesc;
+
+    creatures[idx] = {
+      ...creatures[idx],
+      name,
+      sci: document.getElementById("editSci").value.trim(),
+      category: editCategorySelect.value,
+      habitat: document.getElementById("editHabitat").value.trim() || "不明",
+      length,
+      danger: parseInt(document.getElementById("editDanger").value, 10),
+      tags: [...editingTags],
+      image: stagedEditImage,
+      desc: mergedDesc
+    };
+
+    document.getElementById("editModal").classList.remove("open");
+    syncCategoryUI();
+    render();
+    notify(`[${id}] ${name} の情報を更新・追記しました。`);
+  });
+
+  document.getElementById("closeEditModalBtn").addEventListener("click", () => {
+    document.getElementById("editModal").classList.remove("open");
+  });
+
+  // --- 写真拡大モーダル ---
+  window.openPhotoModal = function(id) {
+    const c = creatures.find(item => item.id === id);
+    if (!c) return;
+    const modalImg = document.getElementById("modalImg");
+    modalImg.src = c.image || FALLBACK_SVG;
+    modalImg.onerror = () => { modalImg.src = FALLBACK_SVG; };
+    document.getElementById("modalCategory").textContent = c.category;
+    document.getElementById("modalTitle").textContent = `${c.name} [${c.id}]`;
+    document.getElementById("modalSci").textContent = c.sci;
+    const stars = "★".repeat(c.danger) + "☆".repeat(5 - c.danger);
+    document.getElementById("modalMeta").textContent = `生息地: ${c.habitat} ｜ 全長: ${c.length} cm ｜ 危険度: ${stars}`;
+    document.getElementById("modalDesc").textContent = c.desc;
+    document.getElementById("photoModal").classList.add("open");
+  };
+
+  document.getElementById("closePhotoModalBtn").addEventListener("click", () => {
+    document.getElementById("photoModal").classList.remove("open");
+  });
+
+  function render() {
+    const q = document.getElementById("searchInput").value.toLowerCase().trim();
+    const cat = categoryFilter.value;
+    const sort = document.getElementById("sortSelect").value;
+
+    let filtered = creatures.filter(c => {
+      const matchCat = (cat === "ALL") || (c.category === cat);
+      const tagMatch = (c.tags || []).some(t => t.toLowerCase().includes(q));
+      const matchText = !q ||
+        c.name.toLowerCase().includes(q) ||
+        c.sci.toLowerCase().includes(q) ||
+        c.habitat.toLowerCase().includes(q) ||
+        c.desc.toLowerCase().includes(q) ||
+        tagMatch;
+      return matchCat && matchText;
+    });
+
+    if (sort === "lengthDesc") {
+      filtered = [...filtered].sort((a, b) => b.length - a.length);
+    } else if (sort === "dangerDesc") {
+      filtered = [...filtered].sort((a, b) => b.danger - a.danger);
+    }
+
+    const maxLen = Math.max(100, ...creatures.map(c => c.length));
+    countInfo.textContent = `表示件数: ${filtered.length} / 全 ${creatures.length} 種`;
+
+    cardGrid.innerHTML = filtered.map(c => {
+      const stars = "★".repeat(c.danger) + "☆".repeat(5 - c.danger);
+      const lengthPercent = Math.min(100, Math.round((Math.log10(c.length + 1) / Math.log10(maxLen + 1)) * 100));
+      const imgSrc = c.image || FALLBACK_SVG;
+      const tagsHTML = (c.tags || []).map(t => `<span class="tag-badge">#${t}</span>`).join("");
+      return `
+        <div class="card">
+          <div class="card-img-wrap" onclick="openPhotoModal('${c.id}')">
+            <img src="${imgSrc}" alt="${c.name}" onerror="this.onerror=null;this.src='${FALLBACK_SVG}';" />
+            <span class="zoom-hint">クリックで拡大</span>
+          </div>
+          <div class="card-body">
+            <div>
+              <div class="card-top">
+                <span class="badge">${c.category}</span>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" class="btn-edit" style="padding:3px 8px; font-size:0.75rem;" onclick="openEditModal('${c.id}')">編集 / 追記</button>
+                  <button type="button" class="btn-danger" style="padding:3px 8px; font-size:0.75rem;" onclick="removeCreature('${c.id}')">削除</button>
+                </div>
+              </div>
+              <h3 style="margin: 8px 0 4px 0; font-size: 1.15rem;">${c.name}</h3>
+              <div class="sci">${c.sci}</div>
+              <div class="stats">
+                <div>生息地: ${c.habitat}</div>
+                <div>危険度: <span class="danger">${stars}</span></div>
+                <div>全長: ${c.length} cm
+                  <div class="bar-bg"><div class="bar-fill" style="width:${lengthPercent}%"></div></div>
+                </div>
+              </div>
+              <p style="font-size: 0.88rem; color: #cbd5e1; margin: 0 0 8px 0; white-space: pre-line;">${c.desc}</p>
+              <div>${tagsHTML}</div>
+            </div>
+            <div style="margin-top: 12px; font-size: 0.75rem; color: var(--muted); text-align: right;">
+              ID: ${c.id}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  document.getElementById("addCategoryBtn").addEventListener("click", addCategory);
+  document.getElementById("addCreatureBtn").addEventListener("click", addCreature);
+  document.getElementById("searchInput").addEventListener("input", render);
+  categoryFilter.addEventListener("change", render);
+  document.getElementById("sortSelect").addEventListener("change", render);
+
+  document.getElementById("exportJsonBtn").addEventListener("click", () => {
+    const payload = JSON.stringify({ categories, creatures }, null, 2);
+    const blob = new Blob([payload], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "bio_gallery.json";
+    a.click();
+    notify("写真・追記データを含む図鑑JSONを保存しました。");
+  });
+
+  document.getElementById("importJsonInput").addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(String(reader.result));
+        if (Array.isArray(data.categories)) {
+          data.categories.forEach(cat => { if (!categories.includes(cat)) categories.push(cat); });
+        }
+        const list = Array.isArray(data) ? data : (Array.isArray(data.creatures) ? data.creatures : []);
+        list.forEach(item => {
+          if (!item.id || !item.name || !(item.length > 0)) return;
+          if (item.category && !categories.includes(item.category)) categories.push(item.category);
+          const normalized = {
+            ...item,
+            tags: Array.isArray(item.tags) ? item.tags : [],
+            image: item.image || item.imageSource || ""
+          };
+          const idx = creatures.findIndex(c => c.id === normalized.id);
+          if (idx >= 0) creatures[idx] = normalized;
+          else creatures.push(normalized);
+        });
+        syncCategoryUI();
+        render();
+        notify(`JSONデータを読み込みました（総生物数: ${creatures.length}件）。`);
+      } catch (err) {
+        notify("JSONの読み込みに失敗しました: " + err.message, true);
+      }
+    };
+    reader.readAsText(file, "utf-8");
+  });
+
+  syncCategoryUI();
+  render();
+</script>
+</body>
+</html>
